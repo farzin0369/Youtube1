@@ -35,7 +35,7 @@ The 11 logical roles are Executive Producer, Research & Fact Checker, Scriptwrit
 
 - Default operation is preview-only; the factory does not upload unless `--publish` is explicitly passed.
 - Publishing additionally requires `BAMO_PRODUCTION_VISUALS_APPROVED=true`, a passing QA/duplicate gate, and verifiable HTTP(S) source URLs.
-- The Research & Fact Checker cannot browse in this pipeline. Generic references such as "standard scientific references" are not considered verifiable sources; those outputs may be rendered as previews but are blocked from upload.
+- The Research & Fact Checker receives source excerpts retrieved through Wikipedia's public API when the idea bank contains only generic source descriptions. These are secondary source leads, not primary-source verification; high-stakes or disputed claims still require human source review. Generic references alone are never treated as verifiable URLs.
 - YouTube OAuth and LLM keys stay in GitHub Actions secrets/server-side environment variables. Never send them to the Delegation browser UI.
 - The Learning Analyst reports local production history only; real views, retention, CTR and subscriber analytics require a separately authorized YouTube Analytics scope/integration.
 
