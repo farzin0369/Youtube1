@@ -262,7 +262,9 @@ def run_factory(*, prefer_category: str | None = None, render_preview: bool = Fa
         {"idea": idea, "hook": hook, "narration": narration, "brief": brief, "visual_direction": visual_direction},
         max_tokens=1500,
     )
-    scene_plan = director.get("scene_plan") if isinstance(director.get("scene_plan"), list) else []
+    scene_plan = [scene for scene in director.get("scene_plan", []) if isinstance(scene, dict)] if isinstance(director.get("scene_plan"), list) else []
+    if not isinstance(visual_direction, dict):
+        visual_direction = {}
     captions, p7 = _agent(
         "Caption Editor",
         "Prepare 3-5 concise on-screen caption cues aligned to the scenes. Return caption_cues (array of objects with text and scene_index) and accessibility_notes. Each caption should be short, readable on a phone, and faithful to the spoken narration.",
@@ -275,10 +277,11 @@ def run_factory(*, prefer_category: str | None = None, render_preview: bool = Fa
         {"idea": idea, "hook": hook, "narration": narration, "source_urls": supplied_sources},
         max_tokens=900,
     )
+    caption_cues = [cue for cue in captions.get("caption_cues", []) if isinstance(cue, dict)] if isinstance(captions.get("caption_cues"), list) else []
     qa, p9 = _agent(
         "Independent QA Editor",
         "Review the proposed short for clarity, factual overreach, unsupported claims, pacing, captions, and visual alignment. Return approved (boolean) and issues (array). Reject if unsupported factual claims are presented as verified, or if the script, scenes, or captions are incomplete.",
-        {"idea": idea, "brief": brief, "research_review": research, "hook": hook, "narration": narration, "scene_plan": scene_plan, "caption_cues": captions.get("caption_cues", []), "source_urls": supplied_sources},
+        {"idea": idea, "brief": brief, "research_review": research, "hook": hook, "narration": narration, "scene_plan": scene_plan, "caption_cues": caption_cues, "source_urls": supplied_sources},
         max_tokens=900,
     )
 
@@ -351,6 +354,9 @@ def run_factory(*, prefer_category: str | None = None, render_preview: bool = Fa
             video = render_short(
                 narration, out, title=title, hook=hook,
                 category=str(idea.get("category") or "science"),
+                scene_plan=scene_plan,
+                visual_direction=visual_direction,
+                caption_cues=caption_cues,
             )
             thumb = video.with_suffix(".jpg")
             subprocess.run(
