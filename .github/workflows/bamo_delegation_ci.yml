@@ -38,6 +38,7 @@ jobs:
             tests/test_bamo_delegation_factory.py \
             tests/test_bamo_delegation_visual_adapter.py \
             tests/test_bamo_delegation_sources.py \
+            tests/test_bamo_render_delegation_artifact.py \
             tests/test_content_generation.py \
             tests/test_media_qa.py \
             tests/test_scene_plan.py
