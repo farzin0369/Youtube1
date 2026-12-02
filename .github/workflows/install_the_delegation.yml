@@ -54,4 +54,6 @@ jobs:
             exit 0
           fi
           git commit -m "chore(integrations): add or update The Delegation submodule"
+          git fetch origin feat/bamo-delegation-agent-workspace
+          git rebase origin/feat/bamo-delegation-agent-workspace
           git push origin HEAD:feat/bamo-delegation-agent-workspace
