@@ -24,7 +24,8 @@ The upstream UI declares `MAX_AGENTS = 5`; it is not a ready-made 11-agent unatt
 The production workflow is implemented server-side in this repository:
 - Team definition: `config/bamo_delegation_team.json` (11 specialist roles).
 - Runner: `scripts/bamo_delegation_factory.py`.
-- Existing renderer: HyperFrames 0.9.19 via `scripts/bamo_hyperframes_factory.py`.
+- Saved-package renderer: `scripts/bamo_render_delegation_artifact.py` (renders without repeating LLM calls).
+- Existing renderer: HyperFrames 0.9.19 via `scripts/bamo_hyperframes_factory.py`; agent scene prompts guide NASA/Wikimedia visual searches, and agent caption cues become timed visual callouts while the full narration caption track is retained.
 - Existing idea bank and metadata builder: `scripts/bamo_brain.py`.
 - Existing provider chain: `app/llm_provider.py` (Groq, OpenAI-compatible gateway, authenticated Pollinations when a secret key is configured, and opt-in Ollama fallback). The current preview workflow uses local Qwen 2.5 7B on GitHub Actions when no hosted provider is configured.
 - Existing YouTube uploader: `app/youtube_client.py`.
