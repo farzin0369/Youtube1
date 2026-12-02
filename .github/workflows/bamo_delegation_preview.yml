@@ -63,6 +63,15 @@ jobs:
           OLLAMA_NUM_PREDICT: "2048"
           BAMO_PRODUCTION_VISUALS_APPROVED: "false"
         run: python scripts/bamo_delegation_factory.py
+      - name: Render saved agent package as a video preview
+        if: always()
+        continue-on-error: true
+        run: |
+          if ls outputs/daily/BAMO_DELEGATION_*.json >/dev/null 2>&1; then
+            python scripts/bamo_render_delegation_artifact.py --latest
+          else
+            echo "No agent JSON artifact exists; skipping render."
+          fi
       - name: Upload preview package and logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -70,6 +79,8 @@ jobs:
           name: bamo-delegation-agent-preview
           path: |
             outputs/daily/BAMO_DELEGATION_*.json
+            outputs/daily/BAMO_DELEGATION_*.mp4
+            outputs/daily/BAMO_DELEGATION_*.jpg
             data/publish_history.jsonl
           if-no-files-found: warn
           retention-days: 14
@@ -77,4 +88,4 @@ jobs:
         if: always()
         run: |
           echo "Factory step outcome: ${{ steps.factory.outcome }}"
-          echo "This run did not render or upload a video. It only generated agent planning artifacts."
+          echo "This run may render a preview video, but it never uploads to YouTube."
