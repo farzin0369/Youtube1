@@ -76,6 +76,31 @@ def _word_count(text: str) -> int:
     return len(re.findall(r"\b[\w’'-]+\b", text or "", flags=re.UNICODE))
 
 
+def _split_narration(text: str) -> list[str]:
+    return [part.strip() for part in re.split(r"(?<=[.!?])\s+", text or "") if part.strip()]
+
+
+def repair_scene_spoken_text(scene_plan: list[dict[str, Any]], narration: str) -> list[dict[str, Any]]:
+    """Ensure scene narration covers every narration sentence without inventing words."""
+    scenes = [dict(scene) for scene in scene_plan if isinstance(scene, dict)]
+    sentences = _split_narration(narration)
+    covered = re.sub(r"[^a-z0-9]+", "", " ".join(str(scene.get("spoken_text") or "") for scene in scenes).lower())
+    missing = [
+        sentence for sentence in sentences
+        if re.sub(r"[^a-z0-9]+", "", sentence.lower()) not in covered
+    ]
+    empty_scenes = [scene for scene in scenes if not str(scene.get("spoken_text") or "").strip()]
+    for sentence, scene in zip(missing, empty_scenes):
+        scene["spoken_text"] = sentence
+    remaining = missing[len(empty_scenes):]
+    if remaining and scenes:
+        last = scenes[-1]
+        last["spoken_text"] = " ".join(
+            part for part in [str(last.get("spoken_text") or "").strip(), *remaining] if part
+        )
+    return scenes
+
+
 def discover_wikipedia_sources(idea: dict[str, Any], limit: int = 3) -> list[dict[str, str]]:
     """Retrieve public Wikipedia excerpts as source leads; never treat a search hit as proof."""
     import urllib.request
@@ -296,12 +321,24 @@ def run_factory(*, prefer_category: str | None = None, render_preview: bool = Fa
     )
     script, p3 = _agent(
         "Shorts Scriptwriter",
-        "Write a natural spoken-English YouTube Short. Return hook and narration. Narration must be 40-75 words, clear and conversational, preserve the idea's factual scope, include one memorable reveal, and end with 'BAMO. Follow at twelve bamo.' Do not add facts absent from the input.",
+        "Write a natural spoken-English YouTube Short. Return hook and narration. Narration MUST be 45-60 words (aim for 50-55), not 20-30 words. Include a clear setup, explanation, memorable reveal, and the exact closing 'BAMO. Follow at twelve bamo.' Preserve the idea's factual scope and do not add facts absent from the supplied source excerpts. Count the words before returning.",
         {"idea": idea, "brief": brief, "research_review": research},
         max_tokens=900,
     )
     hook = str(script.get("hook") or idea.get("hook") or "").strip()
     narration = str(script.get("narration") or "").strip()
+    scriptwriter_rewrite_provider = None
+    if not 40 <= _word_count(narration) <= 75:
+        rewrite, scriptwriter_rewrite_provider = _agent(
+            "Scriptwriter — corrective rewrite",
+            "The previous narration was outside the required length. Rewrite it to 45-60 words (aim for 50-55). Preserve only supported facts, explain the concept clearly, keep a strong hook, and end with 'BAMO. Follow at twelve bamo.' Return hook and narration only.",
+            {"idea": idea, "brief": brief, "research_review": research, "previous_narration": narration, "source_excerpts": source_material},
+            max_tokens=800,
+        )
+        revised = str(rewrite.get("narration") or "").strip()
+        if 40 <= _word_count(revised) <= 75:
+            narration = revised
+            hook = str(rewrite.get("hook") or hook).strip()
     audience, p4 = _agent(
         "Audience Strategist",
         "Assess the first two seconds and retention arc for a broad English-speaking audience. Return retention_strategy and opening_recommendation. Do not change facts or add claims.",
@@ -321,6 +358,7 @@ def run_factory(*, prefer_category: str | None = None, render_preview: bool = Fa
         max_tokens=1500,
     )
     scene_plan = [scene for scene in director.get("scene_plan", []) if isinstance(scene, dict)] if isinstance(director.get("scene_plan"), list) else []
+    scene_plan = repair_scene_spoken_text(scene_plan, narration)
     if not isinstance(visual_direction, dict):
         visual_direction = {}
     captions, p7 = _agent(
@@ -400,6 +438,7 @@ def run_factory(*, prefer_category: str | None = None, render_preview: bool = Fa
         "learning_analyst": learning,
         "providers": {
             "executive_producer": p1, "research_and_fact_checker": p2, "scriptwriter": p3,
+            "scriptwriter_rewrite": scriptwriter_rewrite_provider,
             "audience_strategist": p4, "visual_director": p5, "scene_planner": p6,
             "caption_editor": p7, "seo_growth": p8, "qa_editor": p9,
         },
