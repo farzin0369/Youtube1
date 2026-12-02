@@ -137,7 +137,7 @@
     {
       "id": "learning_analyst",
       "name": "Learning Analyst",
-      "executor": "python+llm",
+      "executor": "python",
       "purpose": "Summarize available historical outcomes and suggest editorial improvements; never fabricate analytics.",
       "outputs": [
         "learning_notes",
