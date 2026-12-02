@@ -34,7 +34,12 @@ jobs:
           pip install -r requirements.txt
       - name: Install browser and media renderer dependencies
         run: |
-          ffmpeg -version
+          pip install -q imageio-ffmpeg
+          FFMPEG_EXE=$(python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())")
+          mkdir -p "$HOME/.local/bin"
+          ln -sf "$FFMPEG_EXE" "$HOME/.local/bin/ffmpeg"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/ffmpeg" -version
           python -m playwright install chromium
       - name: Install and start local Ollama
         run: |
