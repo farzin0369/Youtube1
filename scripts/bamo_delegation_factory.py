@@ -291,7 +291,7 @@ def run_factory(*, prefer_category: str | None = None, render_preview: bool = Fa
     )
     research, p2 = _agent(
         "Research and Fact Checker",
-        "Assess only the supplied source references and idea text. Return source_assessment, supported_claims (array), claims_to_verify (array), unsupported_claims (array), and review_required (boolean). You cannot browse; never pretend you verified a source. If URLs are absent or are generic descriptions rather than URLs, review_required must be true.",
+        "Assess only the supplied idea text and retrieved source excerpts. Return source_assessment, supported_claims (array), claims_to_verify (array), unsupported_claims (array), and review_required (boolean). You cannot browse beyond these excerpts and must not claim full independent verification. If excerpts do not support the claims, or URLs are absent, review_required must be true.",
         {"idea": idea, "brief": brief, "source_urls": supplied_sources, "source_excerpts": source_material},
         max_tokens=1000,
     )
