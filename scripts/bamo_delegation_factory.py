@@ -7,7 +7,9 @@ the production work without exposing provider or YouTube credentials in a browse
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
+import os
 import re
 import subprocess
 from datetime import datetime, timezone
@@ -73,9 +75,54 @@ def _word_count(text: str) -> int:
     return len(re.findall(r"\b[\w’'-]+\b", text or "", flags=re.UNICODE))
 
 
-def _split_narration(text: str) -> list[str]:
-    parts = [p.strip() for p in re.split(r"(?<=[.!?])\s+", text or "") if p.strip()]
-    return parts
+def _recent_history(limit: int = 60) -> list[dict[str, Any]]:
+    history_path = ROOT / "data" / "publish_history.jsonl"
+    if not history_path.exists():
+        return []
+    rows: list[dict[str, Any]] = []
+    for line in history_path.read_text(encoding="utf-8").splitlines():
+        try:
+            item = json.loads(line)
+            if isinstance(item, dict):
+                rows.append(item)
+        except json.JSONDecodeError:
+            continue
+    return rows[-limit:]
+
+
+def check_duplicate(idea_id: str, title: str, narration: str) -> dict[str, Any]:
+    recent = _recent_history()
+    title_norm = re.sub(r"[^a-z0-9]+", " ", title.lower()).strip()
+    script_norm = re.sub(r"\s+", " ", narration.lower()).strip()
+    matches: list[dict[str, Any]] = []
+    for item in recent:
+        old_id = str(item.get("idea_id") or "")
+        old_title = str(item.get("title") or "")
+        old_script = str(item.get("narration") or "")
+        old_title_norm = re.sub(r"[^a-z0-9]+", " ", old_title.lower()).strip()
+        old_script_norm = re.sub(r"\s+", " ", old_script.lower()).strip()
+        title_ratio = difflib.SequenceMatcher(None, title_norm, old_title_norm).ratio() if old_title_norm else 0.0
+        script_ratio = difflib.SequenceMatcher(None, script_norm, old_script_norm).ratio() if old_script_norm else 0.0
+        if (idea_id and old_id == idea_id) or title_ratio >= 0.86 or script_ratio >= 0.82:
+            matches.append({"idea_id": old_id, "title": old_title, "title_similarity": round(title_ratio, 3), "script_similarity": round(script_ratio, 3)})
+    return {"is_duplicate": bool(matches), "matches": matches[:5], "history_window": len(recent)}
+
+
+def build_learning_summary(history: list[dict[str, Any]]) -> dict[str, Any]:
+    recent = history[-20:]
+    category_counts: dict[str, int] = {}
+    for item in recent:
+        category = str(item.get("category") or "unknown")
+        category_counts[category] = category_counts.get(category, 0) + 1
+    return {
+        "basis": "local production history only; no YouTube views or retention metrics were queried",
+        "runs_reviewed": len(recent),
+        "category_counts": category_counts,
+        "recommendations": [
+            "Use YouTube Analytics integration before making performance-based claims.",
+            "Avoid repeating recently used idea IDs and near-identical titles or narration.",
+        ],
+    }
 
 
 def validate_agent_package(
@@ -149,9 +196,9 @@ def run_factory(*, prefer_category: str | None = None, render_preview: bool = Fa
     )
     research, p2 = _agent(
         "Research and Fact Checker",
-        "Assess only the supplied source references and idea text. Return source_assessment, claims_to_verify (array), unsupported_claims (array), and review_required (boolean). You cannot browse; never pretend you verified a source. If URLs are absent, review_required must be true.",
+        "Assess only the supplied source references and idea text. Return source_assessment, supported_claims (array), claims_to_verify (array), unsupported_claims (array), and review_required (boolean). You cannot browse; never pretend you verified a source. If URLs are absent or are generic descriptions rather than URLs, review_required must be true.",
         {"idea": idea, "brief": brief, "source_urls": supplied_sources},
-        max_tokens=900,
+        max_tokens=1000,
     )
     script, p3 = _agent(
         "Shorts Scriptwriter",
@@ -161,23 +208,41 @@ def run_factory(*, prefer_category: str | None = None, render_preview: bool = Fa
     )
     hook = str(script.get("hook") or idea.get("hook") or "").strip()
     narration = str(script.get("narration") or "").strip()
-    director, p4 = _agent(
-        "Visual Director",
-        "Create 3-5 chronological scenes for a 20-30 second vertical 9:16 Short. Return scene_plan as an array of objects with spoken_text, visual_prompt, on_screen_text, duration_seconds. Durations must sum to 20-30 seconds. Visual prompts must be specific, cinematic, topic-matched, and contain no logos or generated text. spoken_text must quote portions of the narration without changing them.",
+    audience, p4 = _agent(
+        "Audience Strategist",
+        "Assess the first two seconds and retention arc for a broad English-speaking audience. Return retention_strategy and opening_recommendation. Do not change facts or add claims.",
         {"idea": idea, "hook": hook, "narration": narration, "brief": brief},
+        max_tokens=650,
+    )
+    visual_direction, p5 = _agent(
+        "Visual Director",
+        "Define one coherent cinematic visual style for this short. Return visual_style and visual_motifs (array). Keep visuals topic-matched, realistic where appropriate, and free of logos or generated text.",
+        {"idea": idea, "hook": hook, "narration": narration, "brief": brief},
+        max_tokens=650,
+    )
+    director, p6 = _agent(
+        "Scene Planner",
+        "Create 3-5 chronological scenes for a 20-30 second vertical 9:16 Short. Return scene_plan as an array of objects with spoken_text, visual_prompt, on_screen_text, duration_seconds. Durations must sum to 20-30 seconds. Visual prompts must be specific, cinematic, topic-matched, and contain no logos or generated text. spoken_text must quote portions of the narration without changing them.",
+        {"idea": idea, "hook": hook, "narration": narration, "brief": brief, "visual_direction": visual_direction},
         max_tokens=1500,
     )
     scene_plan = director.get("scene_plan") if isinstance(director.get("scene_plan"), list) else []
-    seo, p5 = _agent(
+    captions, p7 = _agent(
+        "Caption Editor",
+        "Prepare 3-5 concise on-screen caption cues aligned to the scenes. Return caption_cues (array of objects with text and scene_index) and accessibility_notes. Each caption should be short, readable on a phone, and faithful to the spoken narration.",
+        {"narration": narration, "scene_plan": scene_plan},
+        max_tokens=700,
+    )
+    seo, p8 = _agent(
         "YouTube Growth and SEO",
         "Prepare metadata for an English educational YouTube Short. Return title (max 100 chars), description, tags (max 20), hashtags (max 10). Be accurate and relevant; do not keyword-stuff or promise virality.",
         {"idea": idea, "hook": hook, "narration": narration, "source_urls": supplied_sources},
         max_tokens=900,
     )
-    qa, p6 = _agent(
+    qa, p9 = _agent(
         "Independent QA Editor",
-        "Review the proposed short for clarity, factual overreach, unsupported claims, pacing, and visual alignment. Return approved (boolean) and issues (array). Reject if unsupported factual claims are presented as verified, or if the script/scene plan is incomplete.",
-        {"idea": idea, "brief": brief, "research_review": research, "hook": hook, "narration": narration, "scene_plan": scene_plan, "source_urls": supplied_sources},
+        "Review the proposed short for clarity, factual overreach, unsupported claims, pacing, captions, and visual alignment. Return approved (boolean) and issues (array). Reject if unsupported factual claims are presented as verified, or if the script, scenes, or captions are incomplete.",
+        {"idea": idea, "brief": brief, "research_review": research, "hook": hook, "narration": narration, "scene_plan": scene_plan, "caption_cues": captions.get("caption_cues", []), "source_urls": supplied_sources},
         max_tokens=900,
     )
 
@@ -194,6 +259,20 @@ def run_factory(*, prefer_category: str | None = None, render_preview: bool = Fa
         qa_result["warnings"].append("research_agent_requires_human_source_verification")
     if not supplied_sources:
         qa_result["publish_eligible"] = False
+    duplicate_check = check_duplicate(str(idea.get("id") or ""), title, narration)
+    if duplicate_check["is_duplicate"]:
+        qa_result["ok"] = False
+        qa_result["publish_eligible"] = False
+        qa_result["errors"].append("recent_duplicate_detected")
+    production_approved = (os.getenv("BAMO_PRODUCTION_VISUALS_APPROVED") or "").strip().lower() == "true"
+    publish_gate = {
+        "cli_publish_requested": bool(publish),
+        "production_visuals_approved": production_approved,
+        "quality_gate_passed": bool(qa_result["ok"]),
+        "verifiable_source_urls_present": bool(supplied_sources),
+        "allowed": bool(publish and production_approved and qa_result["publish_eligible"]),
+    }
+    learning = build_learning_summary(_recent_history())
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     artifact_dir = ROOT / "outputs" / "daily"
@@ -205,22 +284,29 @@ def run_factory(*, prefer_category: str | None = None, render_preview: bool = Fa
         "category": idea.get("category"),
         "brief": brief,
         "research_review": research,
+        "audience_strategy": audience,
+        "visual_direction": visual_direction,
         "hook": hook,
         "narration": narration,
         "scene_plan": scene_plan,
+        "captions": captions,
         "seo": {"title": title, "description": description, "tags": tags, "hashtags": hashtags},
+        "duplicate_check": duplicate_check,
         "quality_gate": qa_result,
+        "publish_gate": publish_gate,
+        "learning_analyst": learning,
         "providers": {
-            "executive_producer": p1, "researcher": p2, "scriptwriter": p3,
-            "visual_director": p4, "seo": p5, "qa_editor": p6,
+            "executive_producer": p1, "research_and_fact_checker": p2, "scriptwriter": p3,
+            "audience_strategist": p4, "visual_director": p5, "scene_planner": p6,
+            "caption_editor": p7, "seo_growth": p8, "qa_editor": p9,
         },
         "render": {"attempted": False, "ok": False},
         "upload": {"attempted": False, "ok": False},
         "artifact": str(artifact_path.relative_to(ROOT)),
     }
 
-    if publish and not qa_result["publish_eligible"]:
-        result["upload"]["error"] = "Publishing blocked: quality gate or verifiable source URLs missing."
+    if publish and not publish_gate["allowed"]:
+        result["upload"]["error"] = "Publishing blocked: QA/source checks or BAMO_PRODUCTION_VISUALS_APPROVED=true gate missing."
     should_render = render_preview or publish
     if should_render:
         out = artifact_dir / f"BAMO_DELEGATION_{idea.get('id', 'idea')}_{stamp}.mp4"
@@ -236,7 +322,7 @@ def run_factory(*, prefer_category: str | None = None, render_preview: bool = Fa
                 check=True, capture_output=True,
             )
             result["render"].update({"ok": True, "video": str(video.relative_to(ROOT)), "thumbnail": str(thumb.relative_to(ROOT))})
-            if publish and qa_result["publish_eligible"]:
+            if publish and publish_gate["allowed"]:
                 from app.youtube_client import upload_video
                 upload = upload_video(
                     video_path=video, title=title, description=description,
@@ -255,8 +341,8 @@ def run_factory(*, prefer_category: str | None = None, render_preview: bool = Fa
     append_history({
         "ts": datetime.now(timezone.utc).isoformat(),
         "idea_id": idea.get("id"), "title": title, "category": idea.get("category"),
-        "pipeline": "delegation", "quality_gate": qa_result,
-        "render": result["render"], "upload": result["upload"],
+        "narration": narration, "pipeline": "delegation", "quality_gate": qa_result,
+        "duplicate_check": duplicate_check, "render": result["render"], "upload": result["upload"],
         "artifact": result["artifact"],
     })
     artifact_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
