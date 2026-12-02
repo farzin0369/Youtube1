@@ -16,7 +16,7 @@ import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urlencode, urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -74,6 +74,61 @@ def _valid_http_urls(values: Any) -> list[str]:
 
 def _word_count(text: str) -> int:
     return len(re.findall(r"\b[\w’'-]+\b", text or "", flags=re.UNICODE))
+
+
+def discover_wikipedia_sources(idea: dict[str, Any], limit: int = 3) -> list[dict[str, str]]:
+    """Retrieve public Wikipedia excerpts as source leads; never treat a search hit as proof."""
+    import urllib.request
+
+    query = " ".join([
+        str(idea.get("title") or ""),
+        str(idea.get("summary") or ""),
+    ]).strip()
+    if not query:
+        return []
+    search_params = urlencode({
+        "action": "query", "list": "search", "srsearch": query,
+        "srlimit": str(max(1, min(5, limit))), "format": "json", "utf8": "1",
+    })
+    headers = {
+        "User-Agent": "BAMO-Research/1.0 (https://github.com/farzin0369/Youtube1)",
+        "Accept": "application/json",
+    }
+    try:
+        req = urllib.request.Request(f"https://en.wikipedia.org/w/api.php?{search_params}", headers=headers)
+        with urllib.request.urlopen(req, timeout=15) as response:
+            search_data = json.loads(response.read().decode("utf-8", errors="replace"))
+        hits = search_data.get("query", {}).get("search", [])
+        titles = [str(hit.get("title") or "").strip() for hit in hits if hit.get("title")]
+        if not titles:
+            return []
+        extract_params = urlencode({
+            "action": "query", "prop": "extracts", "exintro": "1",
+            "explaintext": "1", "titles": "|".join(titles),
+            "format": "json", "utf8": "1",
+        })
+        req = urllib.request.Request(f"https://en.wikipedia.org/w/api.php?{extract_params}", headers=headers)
+        with urllib.request.urlopen(req, timeout=15) as response:
+            extract_data = json.loads(response.read().decode("utf-8", errors="replace"))
+        pages = extract_data.get("query", {}).get("pages", {})
+        page_values = pages if isinstance(pages, list) else list(pages.values())
+        sources: list[dict[str, str]] = []
+        for page in page_values:
+            title = str(page.get("title") or "").strip()
+            excerpt = re.sub(r"\s+", " ", str(page.get("extract") or "")).strip()
+            page_id = page.get("pageid")
+            if not title or len(excerpt) < 120 or not page_id:
+                continue
+            sources.append({
+                "title": title,
+                "url": "https://en.wikipedia.org/?curid=" + str(page_id),
+                "excerpt": excerpt[:1800],
+                "source_type": "Wikipedia secondary reference; independently verify before high-stakes use",
+            })
+        return sources[:limit]
+    except Exception as exc:
+        print(f"source discovery unavailable: {type(exc).__name__}: {exc}", flush=True)
+        return []
 
 
 def _recent_history(limit: int = 60) -> list[dict[str, Any]]:
@@ -223,6 +278,10 @@ def run_factory(*, prefer_category: str | None = None, render_preview: bool = Fa
     idea = _select_fresh_idea(prefer_category=prefer_category)
     base_package = build_youtube_package(idea)
     supplied_sources = _valid_http_urls(idea.get("sources"))
+    source_material: list[dict[str, str]] = []
+    if not supplied_sources:
+        source_material = discover_wikipedia_sources(idea)
+        supplied_sources = _valid_http_urls([item.get("url") for item in source_material])
 
     brief, p1 = _agent(
         "Executive Producer",
@@ -233,7 +292,7 @@ def run_factory(*, prefer_category: str | None = None, render_preview: bool = Fa
     research, p2 = _agent(
         "Research and Fact Checker",
         "Assess only the supplied source references and idea text. Return source_assessment, supported_claims (array), claims_to_verify (array), unsupported_claims (array), and review_required (boolean). You cannot browse; never pretend you verified a source. If URLs are absent or are generic descriptions rather than URLs, review_required must be true.",
-        {"idea": idea, "brief": brief, "source_urls": supplied_sources},
+        {"idea": idea, "brief": brief, "source_urls": supplied_sources, "source_excerpts": source_material},
         max_tokens=1000,
     )
     script, p3 = _agent(
@@ -274,19 +333,23 @@ def run_factory(*, prefer_category: str | None = None, render_preview: bool = Fa
     seo, p8 = _agent(
         "YouTube Growth and SEO",
         "Prepare metadata for an English educational YouTube Short. Return title (max 100 chars), description, tags (max 20), hashtags (max 10). Be accurate and relevant; do not keyword-stuff or promise virality.",
-        {"idea": idea, "hook": hook, "narration": narration, "source_urls": supplied_sources},
+        {"idea": idea, "hook": hook, "narration": narration, "source_urls": supplied_sources, "source_excerpts": source_material},
         max_tokens=900,
     )
     caption_cues = [cue for cue in captions.get("caption_cues", []) if isinstance(cue, dict)] if isinstance(captions.get("caption_cues"), list) else []
     qa, p9 = _agent(
         "Independent QA Editor",
         "Review the proposed short for clarity, factual overreach, unsupported claims, pacing, captions, and visual alignment. Return approved (boolean) and issues (array). Reject if unsupported factual claims are presented as verified, or if the script, scenes, or captions are incomplete.",
-        {"idea": idea, "brief": brief, "research_review": research, "hook": hook, "narration": narration, "scene_plan": scene_plan, "caption_cues": caption_cues, "source_urls": supplied_sources},
+        {"idea": idea, "brief": brief, "research_review": research, "hook": hook, "narration": narration, "scene_plan": scene_plan, "caption_cues": caption_cues, "source_urls": supplied_sources, "source_excerpts": source_material},
         max_tokens=900,
     )
 
     title = str(seo.get("title") or base_package["title"]).strip()[:100]
     description = str(seo.get("description") or base_package["description"]).strip()
+    if supplied_sources:
+        source_block = "\n\nSources:\n" + "\n".join(f"- {url}" for url in supplied_sources[:3])
+        if "Sources:" not in description:
+            description = (description + source_block).strip()
     tags = [str(x).strip()[:30] for x in (seo.get("tags") or base_package["tags"]) if str(x).strip()][:20]
     hashtags = [str(x).strip() for x in (seo.get("hashtags") or base_package["hashtags"]) if str(x).strip()][:10]
     qa_result = validate_agent_package(
@@ -323,6 +386,8 @@ def run_factory(*, prefer_category: str | None = None, render_preview: bool = Fa
         "category": idea.get("category"),
         "brief": brief,
         "research_review": research,
+        "source_material": source_material,
+        "source_urls": supplied_sources,
         "audience_strategy": audience,
         "visual_direction": visual_direction,
         "hook": hook,
