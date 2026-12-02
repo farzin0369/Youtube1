@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: bamo-delegation-preview
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   preview:
@@ -36,9 +36,8 @@ jobs:
           pip install -r requirements.txt
       - name: Install browser and media renderer dependencies
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg
-          python -m playwright install --with-deps chromium
+          ffmpeg -version
+          python -m playwright install chromium
       - name: Install and start local Ollama
         run: |
           curl -fsSL https://ollama.com/install.sh | sh
