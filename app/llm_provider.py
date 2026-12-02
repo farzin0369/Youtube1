@@ -5,9 +5,10 @@ No paid subscription is required. Providers are tried in this order:
 1. ``GROQ_API_KEY`` — free tier of Groq (OpenAI-compatible).
 2. ``LLM_BASE_URL`` + ``LLM_API_KEY`` — any OpenAI-compatible gateway
    (OpenRouter, Together, DeepInfra, a self-hosted vLLM, ...).
-3. Pollinations anonymous text endpoint (a hosted instruct model, no key).
-4. Local Ollama only when ``USE_LOCAL_LLM=1``. It is off by default because
-   the small local model was writing unusable Shorts copy.
+3. Pollinations only when ``POLLINATIONS_API_KEY`` is configured. Current
+   Pollinations generation endpoints require an authenticated secret key.
+4. Local Ollama only when ``USE_LOCAL_LLM=1``. It is opt-in and can run
+   without a hosted model API key.
 
 Every provider failure is isolated: a rate-limited or unreachable cloud
 provider falls through to the next one instead of killing the run.
@@ -50,6 +51,14 @@ def _generic_config() -> tuple[str, str, str] | None:
     if not (base and key and model):
         return None
     return base.rstrip("/"), key, model
+
+
+def _pollinations_config() -> tuple[str, str, str] | None:
+    key = (env("POLLINATIONS_API_KEY") or "").strip()
+    if not key:
+        return None
+    model = (env("POLLINATIONS_MODEL") or "openai/gpt-oss-20b").strip()
+    return "https://gen.pollinations.ai/v1", key, model
 
 
 def _chat_completions(
@@ -164,12 +173,13 @@ def provider_chain() -> list[tuple[str, Callable[..., str]]]:
             f"openai-compatible:{model}",
             lambda system, prompt, **kw: _chat_completions(base, key, model, system, prompt, **kw),
         ))
-    chain.append((
-        "pollinations:openai",
-        lambda system, prompt, **kw: _chat_completions(
-            "https://text.pollinations.ai/openai", "anonymous", "openai", system, prompt, **kw
-        ),
-    ))
+    pollinations = _pollinations_config()
+    if pollinations:
+        base, key, model = pollinations
+        chain.append((
+            f"pollinations:{model}",
+            lambda system, prompt, **kw: _chat_completions(base, key, model, system, prompt, **kw),
+        ))
     use_local = (env("USE_LOCAL_LLM") or "").strip().lower() in {"1", "true", "yes", "on"}
     if use_local:
         chain.append((f"ollama:{env('LOCAL_LLM_MODEL') or DEFAULT_LOCAL_MODEL}", _ollama_call))
