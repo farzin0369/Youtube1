@@ -4,3 +4,4 @@ Third preview: source discovery, scene-driven visual search, captions and local 
 Fourth preview: optimized runner setup and latest script-length correction.
 Fifth preview: backend-only checkout, no unused submodule fetch.
 Sixth preview: corrected checkout YAML; source-backed Qwen render.
+Seventh preview: corrected daily checkout and workflow validation.
