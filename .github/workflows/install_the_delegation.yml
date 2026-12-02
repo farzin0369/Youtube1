@@ -1,0 +1,51 @@
+name: Install or update The Delegation submodule
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bamo-delegation-submodule
+  cancel-in-progress: false
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout integration branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/bamo-delegation-agent-workspace
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Configure git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Add or update upstream submodule
+        run: |
+          set -euo pipefail
+          mkdir -p integrations
+          if [ -e integrations/the-delegation/.git ] || [ -f integrations/the-delegation/.git ]; then
+            git submodule update --init --remote integrations/the-delegation
+          elif [ -e integrations/the-delegation ]; then
+            echo "Install path exists but is not a submodule; refusing to overwrite it."
+            exit 1
+          else
+            git submodule add -b main https://github.com/arturitu/the-delegation.git integrations/the-delegation
+          fi
+
+      - name: Commit pinned upstream revision
+        run: |
+          set -euo pipefail
+          git add .gitmodules integrations/the-delegation
+          if git diff --cached --quiet; then
+            echo "Submodule already points at the latest upstream commit."
+            exit 0
+          fi
+          git commit -m "chore(integrations): add or update The Delegation submodule"
+          git push origin HEAD:feat/bamo-delegation-agent-workspace
