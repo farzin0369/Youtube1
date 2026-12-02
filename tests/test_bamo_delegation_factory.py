@@ -62,11 +62,14 @@ def test_factory_runs_agent_roles_without_render_or_upload(monkeypatch, tmp_path
         ({"angle": "curiosity", "audience_promise": "learn", "key_claims": [], "editorial_risks": []}, "test"),
         ({"source_assessment": "provided URL only", "claims_to_verify": [], "unsupported_claims": [], "review_required": False}, "test"),
         ({"hook": "Look closely.", "narration": " ".join(["word"] * 50)}, "test"),
+        ({"retention_strategy": "Open with a surprise", "opening_recommendation": "Look closely."}, "test"),
+        ({"visual_style": "Cinematic science documentary", "visual_motifs": ["light", "scale"]}, "test"),
         ({"scene_plan": [
             {"spoken_text": "word", "visual_prompt": "Cinematic visual one", "on_screen_text": "One", "duration_seconds": 7},
             {"spoken_text": "word", "visual_prompt": "Cinematic visual two", "on_screen_text": "Two", "duration_seconds": 7},
             {"spoken_text": "word", "visual_prompt": "Cinematic visual three", "on_screen_text": "Three", "duration_seconds": 7},
         ]}, "test"),
+        ({"caption_cues": [{"text": "Look closely", "scene_index": 0}], "accessibility_notes": []}, "test"),
         ({"title": "A science fact", "description": "Description", "tags": ["science"], "hashtags": ["#science"]}, "test"),
         ({"approved": True, "issues": []}, "test"),
     ])
@@ -76,3 +79,5 @@ def test_factory_runs_agent_roles_without_render_or_upload(monkeypatch, tmp_path
     assert result["quality_gate"]["publish_eligible"] is True
     assert result["render"]["attempted"] is False
     assert result["upload"]["attempted"] is False
+    assert result["publish_gate"]["allowed"] is False
+    assert len(result["providers"]) == 9
