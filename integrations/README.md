@@ -1,49 +1,46 @@
 # The Delegation integration for BAMO
 
-This directory documents the staged integration of upstream `arturitu/the-delegation` into BAMO.
-
-## Upstream
+## Upstream snapshot
 
 - Repository: https://github.com/arturitu/the-delegation
-- Tracked branch: `main` (pinned by the Git submodule commit recorded in this repository)
-- Install location: `integrations/the-delegation`
-- The upstream source code is MIT-licensed. Its custom 3D models and visual assets are CC BY-NC 4.0; do not use those assets in monetized/commercial BAMO outputs without written permission from the author.
+- Integrated as a Git submodule at `integrations/the-delegation`.
+- Pinned upstream revision: `16c97c43d1c32fae797ace4ed8058157e1126c96`.
+- The submodule tracks upstream `main`; updates are pinned by commits in this repository.
+- Source code is MIT-licensed. The custom 3D office and character assets are CC BY-NC 4.0; do not use those assets in monetized/commercial BAMO outputs without written permission.
 
-## What it is — and what it is not
+## What upstream actually provides
 
-The Delegation is a React + Three.js/WebGPU multi-agent workspace with a visual team editor, task board, agent inspector, action logs and human approval gates. It currently relies on Gemini API credentials (BYOK). It is an agent-team interface/runtime, not a drop-in unattended YouTube publishing engine.
+The upstream README describes a no-code 3D playground for agentic AI systems:
+- React Flow team editor with six predefined team templates.
+- Gemini-powered per-agent chat/tool orchestration.
+- Multimodal text, image, music and video generation through Gemini model integrations.
+- Human-in-the-loop review, logs, token/cost tracking, and a Three.js WebGPU office simulation.
+- The app requires Gemini BYOK. Its current source also sets `process.env.GEMINI_API_KEY` through Vite's client-side define, so never place a production secret in a public browser build.
 
-## BAMO integration boundary
+The upstream UI declares `MAX_AGENTS = 5`; it is not a ready-made 11-agent unattended YouTube factory, and it does not expose a server-side BAMO production API. Treat it as the visual team workspace, not as the production runtime.
 
-Keep the existing production pipeline intact:
-- Daily video renderer remains HyperFrames 0.9.19 with the configured kinetic-type template.
-- Existing idea bank, duplicate checks, narration, quality gates, YouTube OAuth and analytics remain authoritative until an adapter is implemented and tested.
-- The Delegation is initially an orchestration / operator workspace. Do not let it bypass the existing approval and publishing gates.
+## BAMO production architecture
 
-Proposed team:
-1. Executive Producer — creates and assigns the daily brief.
-2. Researcher — discovers a topic and records reputable sources.
-3. Scriptwriter — writes the hook, narration and ending.
-4. Visual Director — creates a scene plan and asset prompts.
-5. Production Operator — invokes the existing BAMO renderer through a narrow adapter.
-6. QA Editor — checks factuality, duration, captions, audio and duplication.
-7. Growth/SEO — prepares title, description, tags and hashtags.
-8. Publisher — requests human approval, then invokes the existing YouTube client.
-9. Analyst — reads performance data and proposes improvements.
+The production workflow is implemented server-side in this repository:
+- Team definition: `config/bamo_delegation_team.json` (11 specialist roles).
+- Runner: `scripts/bamo_delegation_factory.py`.
+- Existing renderer: HyperFrames 0.9.19 via `scripts/bamo_hyperframes_factory.py`.
+- Existing idea bank and metadata builder: `scripts/bamo_brain.py`.
+- Existing provider chain: `app/llm_provider.py` (Groq, OpenAI-compatible gateway, Pollinations, and opt-in Ollama fallback).
+- Existing YouTube uploader: `app/youtube_client.py`.
 
-## Staged rollout
+The 11 logical roles are Executive Producer, Research & Fact Checker, Scriptwriter, Audience Strategist, Visual Director, Scene Planner, Caption Editor, SEO/Growth Strategist, Duplicate & Quality Gate, Publisher, and Learning Analyst. Some roles are deterministic Python gates rather than separate LLM calls. The upstream visual UI's five-agent limit is not a limit on the server-side pipeline.
 
-1. Vendor the upstream repository as a Git submodule.
-2. Build and lint the upstream app independently; record any browser/WebGPU limitations.
-3. Add a server-side BAMO adapter with typed task/result contracts. Never expose YouTube OAuth tokens or provider secrets to browser code.
-4. Start in dry-run mode: generate briefs, scripts and scene plans only.
-5. Compare agent-produced plans against the current factory; add automated tests and human review.
-6. Only after successful tests, allow the production adapter to call the renderer. Publishing remains disabled unless the existing explicit approval gate is satisfied.
+## Safety and publishing
 
-## Credentials and cost
+- Default operation is preview-only; the factory does not upload unless `--publish` is explicitly passed.
+- Publishing additionally requires `BAMO_PRODUCTION_VISUALS_APPROVED=true`, a passing QA/duplicate gate, and verifiable HTTP(S) source URLs.
+- The Research & Fact Checker cannot browse in this pipeline. Generic references such as "standard scientific references" are not considered verifiable sources; those outputs may be rendered as previews but are blocked from upload.
+- YouTube OAuth and LLM keys stay in GitHub Actions secrets/server-side environment variables. Never send them to the Delegation browser UI.
+- The Learning Analyst reports local production history only; real views, retention, CTR and subscriber analytics require a separately authorized YouTube Analytics scope/integration.
 
-The upstream app documents Gemini BYOK. Keep API keys in GitHub Actions secrets or a server-side secret store; never commit them, put them in Vite client variables, or send them to the browser. A free/local model gateway can be evaluated later, but multi-provider/local Ollama support must be implemented and tested; it is not guaranteed by upstream.
+## CI and updates
 
-## Update
-
-Run the manual workflow **Install / update The Delegation submodule** from the Actions tab on this branch. It records the upstream commit as a Git submodule pointer. To update later, run the same workflow again.
+- `.github/workflows/install_the_delegation.yml` installs or updates the upstream submodule and records its commit pointer.
+- `.github/workflows/bamo_delegation_ci.yml` runs Python regression tests and checks the upstream TypeScript/build.
+- The current branch is `feat/bamo-delegation-agent-workspace`; merge only after all checks pass and a real render preview has been reviewed.
