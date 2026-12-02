@@ -36,6 +36,7 @@ jobs:
       YOUTUBE_DEFAULT_LANGUAGE: en
       YOUTUBE_CONTAINS_SYNTHETIC_MEDIA: "true"
       BAMO_PRODUCTION_VISUALS_APPROVED: ${{ vars.BAMO_PRODUCTION_VISUALS_APPROVED }}
+      BAMO_DELEGATION_AUTOPUBLISH_APPROVED: ${{ vars.BAMO_DELEGATION_AUTOPUBLISH_APPROVED }}
       USE_LOCAL_LLM: "1"
       LOCAL_LLM_MODEL: "qwen2.5:7b"
       OLLAMA_TIMEOUT_SECONDS: "600"
@@ -73,7 +74,7 @@ jobs:
           curl -fsS http://127.0.0.1:11434/api/tags >/dev/null
           ollama pull qwen2.5:7b
       - name: Verify YouTube OAuth before requested production upload
-        if: (github.event_name == 'schedule' && vars.BAMO_PRODUCTION_VISUALS_APPROVED == 'true') || (github.event_name == 'workflow_dispatch' && inputs.publish == true && vars.BAMO_PRODUCTION_VISUALS_APPROVED == 'true')
+        if: (github.event_name == 'schedule' && vars.BAMO_PRODUCTION_VISUALS_APPROVED == 'true' && vars.BAMO_DELEGATION_AUTOPUBLISH_APPROVED == 'true') || (github.event_name == 'workflow_dispatch' && inputs.publish == true && vars.BAMO_PRODUCTION_VISUALS_APPROVED == 'true')
         run: |
           python - <<'PY'
           from app.youtube_client import probe_youtube_auth
@@ -87,8 +88,8 @@ jobs:
         continue-on-error: true
         run: |
           set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && [ "$BAMO_PRODUCTION_VISUALS_APPROVED" = "true" ]; then
-            echo "Scheduled production upload requested by the existing approval gate."
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && [ "$BAMO_PRODUCTION_VISUALS_APPROVED" = "true" ] && [ "$BAMO_DELEGATION_AUTOPUBLISH_APPROVED" = "true" ]; then
+            echo "Scheduled public upload requested by both explicit approval gates."
             python scripts/bamo_delegation_factory.py --render-preview --publish --privacy public
           elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "${{ inputs.publish }}" = "true" ] && [ "$BAMO_PRODUCTION_VISUALS_APPROVED" = "true" ]; then
             echo "Manual upload requested; using selected privacy."
