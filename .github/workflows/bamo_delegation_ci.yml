@@ -49,7 +49,19 @@ jobs:
           USE_LOCAL_LLM: "0"
         run: pytest -q
       - name: Verify delegation CLI imports
-        run: python -m py_compile scripts/bamo_delegation_factory.py
+        run: |
+          python -m py_compile scripts/bamo_delegation_factory.py scripts/bamo_render_delegation_artifact.py
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          import yaml
+
+          team = json.loads(Path("config/bamo_delegation_team.json").read_text(encoding="utf-8"))
+          assert len(team["agents"]) == 11, f"Expected 11 roles, found {len(team['agents'])}"
+          for path in Path(".github/workflows").glob("bamo_delegation_*.yml"):
+              yaml.safe_load(path.read_text(encoding="utf-8"))
+              print(f"valid workflow: {path}")
+          PY
 
   upstream-delegation:
     runs-on: ubuntu-latest
