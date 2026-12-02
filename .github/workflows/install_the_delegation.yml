@@ -2,6 +2,11 @@ name: Install or update The Delegation submodule
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feat/bamo-delegation-agent-workspace
+    paths:
+      - .github/workflows/install_the_delegation.yml
 
 permissions:
   contents: write
@@ -30,12 +35,13 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p integrations
-          if [ -e integrations/the-delegation/.git ] || [ -f integrations/the-delegation/.git ]; then
+          if git ls-files --stage integrations/the-delegation | grep -q '^160000 '; then
             git submodule update --init --remote integrations/the-delegation
-          elif [ -e integrations/the-delegation ]; then
-            echo "Install path exists but is not a submodule; refusing to overwrite it."
+          elif [ -d integrations/the-delegation ] && [ -n "$(ls -A integrations/the-delegation 2>/dev/null || true)" ]; then
+            echo "Install path exists and is not a submodule; refusing to overwrite it."
             exit 1
           else
+            rmdir integrations/the-delegation 2>/dev/null || true
             git submodule add -b main https://github.com/arturitu/the-delegation.git integrations/the-delegation
           fi
 
