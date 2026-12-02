@@ -278,10 +278,9 @@ def run_factory(*, prefer_category: str | None = None, render_preview: bool = Fa
     idea = _select_fresh_idea(prefer_category=prefer_category)
     base_package = build_youtube_package(idea)
     supplied_sources = _valid_http_urls(idea.get("sources"))
-    source_material: list[dict[str, str]] = []
-    if not supplied_sources:
-        source_material = discover_wikipedia_sources(idea)
-        supplied_sources = _valid_http_urls([item.get("url") for item in source_material])
+    source_material = discover_wikipedia_sources(idea)
+    discovered_urls = _valid_http_urls([item.get("url") for item in source_material])
+    supplied_sources = list(dict.fromkeys(supplied_sources + discovered_urls))
 
     brief, p1 = _agent(
         "Executive Producer",
