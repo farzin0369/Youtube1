@@ -2,6 +2,7 @@ from scripts.bamo_delegation_factory import (
     extract_json_object,
     validate_agent_package,
     run_factory,
+    repair_scene_spoken_text,
 )
 
 
@@ -81,4 +82,16 @@ def test_factory_runs_agent_roles_without_render_or_upload(monkeypatch, tmp_path
     assert result["render"]["attempted"] is False
     assert result["upload"]["attempted"] is False
     assert result["publish_gate"]["allowed"] is False
-    assert len(result["providers"]) == 9
+    assert len(result["providers"]) == 10
+
+
+
+def test_scene_repair_assigns_uncovered_narration_to_empty_scene():
+    narration = "First sentence. Second sentence. Follow at twelve bamo."
+    scenes = [
+        {"spoken_text": "First sentence.", "visual_prompt": "One", "duration_seconds": 7},
+        {"spoken_text": "Second sentence.", "visual_prompt": "Two", "duration_seconds": 7},
+        {"spoken_text": "", "visual_prompt": "Three", "duration_seconds": 7},
+    ]
+    repaired = repair_scene_spoken_text(scenes, narration)
+    assert repaired[2]["spoken_text"] == "Follow at twelve bamo."
