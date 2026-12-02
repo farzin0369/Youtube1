@@ -1,0 +1,4 @@
+[submodule "integrations/the-delegation"]
+	path = integrations/the-delegation
+	url = https://github.com/arturitu/the-delegation.git
+	branch = main

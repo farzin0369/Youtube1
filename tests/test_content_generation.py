@@ -124,17 +124,30 @@ def test_section_rules_are_not_placed_in_the_user_prompt():
     assert "قواعد نوشتن هر بخش" in spiritual_content.SECTION_RULES
 
 
-def test_hosted_model_is_used_and_local_model_stays_off(monkeypatch):
+def test_no_provider_configured_fails_closed_and_local_stays_off(monkeypatch):
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     monkeypatch.delenv("LLM_BASE_URL", raising=False)
     monkeypatch.delenv("LLM_API_KEY", raising=False)
     monkeypatch.delenv("LLM_MODEL", raising=False)
+    monkeypatch.delenv("POLLINATIONS_API_KEY", raising=False)
+    monkeypatch.delenv("USE_LOCAL_LLM", raising=False)
+    monkeypatch.setattr(llm_provider, "_ollama_call", lambda *a, **kw: pytest.fail("local model should stay off"))
+    with pytest.raises(llm_provider.LLMUnavailable):
+        llm_provider.generate_text("system", "prompt")
+
+
+def test_pollinations_is_used_only_with_an_explicit_secret_key(monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("LLM_BASE_URL", raising=False)
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.delenv("LLM_MODEL", raising=False)
+    monkeypatch.setenv("POLLINATIONS_API_KEY", "sk_test_key")
+    monkeypatch.setenv("POLLINATIONS_MODEL", "openai/gpt-oss-20b")
     monkeypatch.delenv("USE_LOCAL_LLM", raising=False)
     monkeypatch.setattr(llm_provider, "_chat_completions", lambda *a, **kw: "پاسخ میزبانی‌شده")
-    monkeypatch.setattr(llm_provider, "_ollama_call", lambda *a, **kw: pytest.fail("local model should stay off"))
     text, provider = llm_provider.generate_text("system", "prompt")
     assert text == "پاسخ میزبانی‌شده"
-    assert provider.startswith("pollinations:")
+    assert provider.startswith("pollinations:openai/gpt-oss-20b")
 
 
 def test_local_model_is_only_a_last_resort_when_explicitly_enabled(monkeypatch):

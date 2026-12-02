@@ -159,9 +159,22 @@ def collect_visuals(
     hook: str = "",
     max_images: int = 5,
     max_videos: int = 2,
+    scene_queries: list[str] | None = None,
 ) -> tuple[list[Path], list[Path]]:
     dest_dir.mkdir(parents=True, exist_ok=True)
-    queries = _queries_for(title, category, hook)
+    queries = []
+    for query in scene_queries or []:
+        clean = re.sub(r"\s+", " ", str(query or "")).strip()
+        if len(clean) >= 8 and clean.lower() not in {q.lower() for q in queries}:
+            queries.append(clean[:180])
+    if not queries:
+        queries = _queries_for(title, category, hook)
+    else:
+        fallback = _queries_for(title, category, hook)
+        for query in fallback:
+            if query.lower() not in {q.lower() for q in queries}:
+                queries.append(query)
+    queries = queries[:5]
     print(f"visual queries: {queries}", flush=True)
     images: list[Path] = []
     videos: list[Path] = []

@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT_DIR = ROOT / "outputs" / "daily"
@@ -97,10 +98,54 @@ def _write_composition(
     narration: str,
     duration: float,
     has_aroll: bool,
+    scene_plan: list[dict[str, Any]] | None = None,
+    caption_cues: list[dict[str, Any]] | None = None,
 ) -> None:
     work.mkdir(parents=True, exist_ok=True)
     (work / "assets").mkdir(exist_ok=True)
     timeline = _caption_timeline(title, hook, narration, duration)
+
+    callout_divs: list[str] = []
+    callout_gsap: list[str] = []
+    if scene_plan:
+        try:
+            scene_total = sum(max(0.0, float(scene.get("duration_seconds") or 0)) for scene in scene_plan)
+        except (TypeError, ValueError):
+            scene_total = 0.0
+        if scene_total > 0:
+            cue_by_scene: dict[int, list[str]] = {}
+            for cue in caption_cues or []:
+                try:
+                    scene_index = int(cue.get("scene_index", -1))
+                except (TypeError, ValueError):
+                    continue
+                cue_text = str(cue.get("text") or "").strip()
+                if cue_text:
+                    cue_by_scene.setdefault(scene_index, []).append(cue_text)
+            cursor = 0.0
+            for index, scene in enumerate(scene_plan):
+                try:
+                    slot = max(0.0, float(scene.get("duration_seconds") or 0)) * duration / scene_total
+                except (TypeError, ValueError):
+                    slot = 0.0
+                start = cursor
+                end = min(duration, cursor + slot)
+                cursor = end
+                text = " ".join(cue_by_scene.get(index, [])) or str(scene.get("on_screen_text") or "").strip()
+                if not text or end <= start:
+                    continue
+                bid = f"callout-{index}"
+                callout_divs.append(
+                    f'      <div id="{bid}" class="callout" data-start="{start:.2f}" '
+                    f'data-duration="{max(0.2, end - start):.2f}" data-track-index="{20 + index}">{html.escape(text[:90])}</div>'
+                )
+                callout_gsap.append(
+                    f'      tl.fromTo("#{bid}", {{opacity: 0, scale: 0.94}}, '
+                    f'{{opacity: 1, scale: 1, duration: 0.28, ease: "power2.out"}}, {start:.2f});'
+                )
+                callout_gsap.append(
+                    f'      tl.to("#{bid}", {{opacity: 0, scale: 0.98, duration: 0.2}}, {max(start + 0.2, end - 0.18):.2f});'
+                )
 
     beat_divs = []
     gsap_lines = []
@@ -176,6 +221,12 @@ def _write_composition(
         letter-spacing: -0.02em; opacity: 0; z-index: 5;
         text-shadow: 0 3px 18px rgba(0,0,0,0.9), 0 0 3px rgba(0,0,0,1);
       }}
+      .callout {{
+        position: absolute; left: 90px; right: 90px; top: 410px;
+        text-align: center; font-weight: 900; font-size: 54px; line-height: 1.12;
+        letter-spacing: -0.02em; opacity: 0; z-index: 6;
+        color: #fff; text-shadow: 0 3px 18px rgba(0,0,0,0.95), 0 0 4px rgba(0,0,0,1);
+      }}
       #brand {{
         position: absolute; left: 0; right: 0; bottom: 88px; text-align: center;
         font-weight: 700; font-size: 24px; letter-spacing: 0.14em;
@@ -188,6 +239,7 @@ def _write_composition(
     <div id="root" data-composition-id="main" data-start="0" data-duration="{duration_s}" data-width="1080" data-height="1920">
 {aroll_html}
 {chr(10).join(beat_divs)}
+{chr(10).join(callout_divs)}
       <div id="brand" class="clip" data-start="0" data-duration="{duration_s}" data-track-index="30">BAMO · @12bamo</div>
       <audio id="vo" class="clip" src="assets/narration.mp3" data-start="0" data-duration="{duration_s}" data-track-index="40" data-volume="1"></audio>
     </div>
@@ -195,6 +247,7 @@ def _write_composition(
       window.__timelines = window.__timelines || {{}};
       const tl = gsap.timeline({{ paused: true }});
 {chr(10).join(gsap_lines)}
+{chr(10).join(callout_gsap)}
       tl.fromTo("#brand", {{ opacity: 0 }}, {{ opacity: 1, duration: 0.3 }}, {max(0.2, duration - 1.8):.2f});
       tl.to({{}}, {{ duration: {duration_s} }}, 0);
       window.__timelines["main"] = tl;
@@ -218,6 +271,9 @@ def render_short(
     category: str = "",
     workdir: Path | None = None,
     voice: str = "en-US-GuyNeural",
+    scene_plan: list[dict[str, Any]] | None = None,
+    visual_direction: dict[str, Any] | None = None,
+    caption_cues: list[dict[str, Any]] | None = None,
 ) -> Path:
     work = workdir or Path("/tmp/bamo-pro")
     if work.exists():
@@ -233,6 +289,18 @@ def render_short(
 
     # 2) Animated topic A-roll (video preferred, else moving stills)
     has_aroll = False
+    scene_queries = [
+        " ".join([
+            str(scene.get("visual_prompt") or ""),
+            str((visual_direction or {}).get("visual_style") or ""),
+        ]).strip()
+        for scene in (scene_plan or [])
+        if isinstance(scene, dict) and str(scene.get("visual_prompt") or "").strip()
+    ]
+    (assets / "scene_plan.json").write_text(
+        json.dumps({"scene_plan": scene_plan or [], "visual_direction": visual_direction or {}, "caption_cues": caption_cues or []}, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
     try:
         images, videos = collect_visuals(
             title or "science",
@@ -241,6 +309,7 @@ def render_short(
             hook=hook or "",
             max_images=5,
             max_videos=2,
+            scene_queries=scene_queries,
         )
         if images or videos:
             build_animated_aroll(
@@ -264,6 +333,8 @@ def render_short(
         narration=narration,
         duration=duration,
         has_aroll=has_aroll,
+        scene_plan=scene_plan,
+        caption_cues=caption_cues,
     )
 
     out_mp4.parent.mkdir(parents=True, exist_ok=True)

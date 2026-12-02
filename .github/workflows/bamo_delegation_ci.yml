@@ -1,0 +1,99 @@
+name: BAMO Delegation integration CI
+
+on:
+  push:
+    branches:
+      - feat/bamo-delegation-agent-workspace
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bamo-delegation-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-factory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest
+      - name: Run delegation-focused regression tests
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+          USE_LOCAL_LLM: "0"
+        run: |
+          pytest -q \
+            tests/test_bamo_delegation_factory.py \
+            tests/test_bamo_delegation_visual_adapter.py \
+            tests/test_bamo_delegation_sources.py \
+            tests/test_bamo_render_delegation_artifact.py \
+            tests/test_content_generation.py \
+            tests/test_media_qa.py \
+            tests/test_scene_plan.py
+      - name: Run full regression suite (baseline, non-blocking)
+        continue-on-error: true
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+          USE_LOCAL_LLM: "0"
+        run: pytest -q
+      - name: Verify delegation CLI imports
+        run: |
+          python -m py_compile scripts/bamo_delegation_factory.py scripts/bamo_render_delegation_artifact.py
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          import yaml
+
+          team = json.loads(Path("config/bamo_delegation_team.json").read_text(encoding="utf-8"))
+          assert len(team["agents"]) == 11, f"Expected 11 roles, found {len(team['agents'])}"
+          for path in Path(".github/workflows").glob("bamo_delegation_*.yml"):
+              yaml.safe_load(path.read_text(encoding="utf-8"))
+              print(f"valid workflow: {path}")
+          PY
+
+  upstream-delegation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Check submodule is installed
+        id: submodule
+        run: |
+          if [ -f integrations/the-delegation/package.json ]; then
+            echo "installed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "installed=false" >> "$GITHUB_OUTPUT"
+            echo "The upstream submodule pointer is not present yet; waiting for installer workflow."
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.submodule.outputs.installed == 'true'
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: integrations/the-delegation/package-lock.json
+      - name: Install upstream dependencies
+        if: steps.submodule.outputs.installed == 'true'
+        working-directory: integrations/the-delegation
+        run: npm ci
+      - name: TypeScript check
+        if: steps.submodule.outputs.installed == 'true'
+        working-directory: integrations/the-delegation
+        run: npm run lint
+      - name: Production build
+        if: steps.submodule.outputs.installed == 'true'
+        working-directory: integrations/the-delegation
+        run: npm run build
