@@ -57,6 +57,7 @@ def test_factory_runs_agent_roles_without_render_or_upload(monkeypatch, tmp_path
         lambda item: {"title": "Base title", "description": "Base description", "tags": ["science"], "hashtags": ["#science"]},
     )
     monkeypatch.setattr("scripts.bamo_delegation_factory.ROOT", tmp_path)
+    monkeypatch.setattr("scripts.bamo_delegation_factory.discover_wikipedia_sources", lambda item: [])
     monkeypatch.setattr("scripts.bamo_delegation_factory.append_history", lambda record: None)
     responses = iter([
         ({"angle": "curiosity", "audience_promise": "learn", "key_claims": [], "editorial_risks": []}, "test"),
