@@ -1,0 +1,60 @@
+name: BAMO Delegation one-time preview
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/bamo-delegation-agent-workspace
+    paths:
+      - .github/bamo-delegation-preview.trigger
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bamo-delegation-preview
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install project dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Run all specialist agents in preview-only mode
+        id: factory
+        continue-on-error: true
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_MODEL: ${{ vars.GROQ_MODEL }}
+          LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_MODEL: ${{ vars.LLM_MODEL }}
+          USE_LOCAL_LLM: "0"
+          BAMO_PRODUCTION_VISUALS_APPROVED: "false"
+        run: python scripts/bamo_delegation_factory.py
+      - name: Upload preview package and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bamo-delegation-agent-preview
+          path: |
+            outputs/daily/BAMO_DELEGATION_*.json
+            data/publish_history.jsonl
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Report gated preview result
+        if: always()
+        run: |
+          echo "Factory step outcome: ${{ steps.factory.outcome }}"
+          echo "This run did not render or upload a video. It only generated agent planning artifacts."
