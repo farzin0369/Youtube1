@@ -59,7 +59,12 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          ffmpeg -version
+          pip install -q imageio-ffmpeg
+          FFMPEG_EXE=$(python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())")
+          mkdir -p "$HOME/.local/bin"
+          ln -sf "$FFMPEG_EXE" "$HOME/.local/bin/ffmpeg"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/ffmpeg" -version
           python -m playwright install chromium
       - name: Install and start local Qwen 2.5 7B
         run: |
