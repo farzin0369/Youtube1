@@ -114,7 +114,8 @@ jobs:
         run: |
           git config user.name "bamo-bot"
           git config user.email "bot@bamo.local"
-          git add data/ideas/ideas.jsonl data/publish_history.jsonl || true
+          if [ -f data/ideas/ideas.jsonl ]; then git add data/ideas/ideas.jsonl; fi
+          if [ -f data/publish_history.jsonl ]; then git add data/publish_history.jsonl; fi
           if ! git diff --staged --quiet; then
             git commit -m "chore(bamo): persist 11-agent production history"
             git fetch origin "${GITHUB_REF_NAME}"
