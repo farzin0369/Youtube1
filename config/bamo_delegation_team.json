@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "team_id": "bamo-youtube-shorts",
+  "brand": "BAMO",
+  "channel": "@12bamo",
+  "language": "en-US",
+  "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "target_duration_seconds": [20, 30]
+  },
+  "pipeline": [
+    "executive_producer",
+    "topic_researcher",
+    "fact_checker",
+    "scriptwriter",
+    "audience_strategist",
+    "visual_director",
+    "scene_planner",
+    "caption_editor",
+    "seo_growth",
+    "duplicate_and_quality_gate",
+    "publisher",
+    "learning_analyst"
+  ],
+  "agents": [
+    {
+      "id": "executive_producer",
+      "name": "Executive Producer",
+      "executor": "llm",
+      "purpose": "Set the editorial angle, audience promise, and daily production brief.",
+      "outputs": ["angle", "audience_promise", "key_claims", "editorial_risks"]
+    },
+    {
+      "id": "topic_researcher",
+      "name": "Topic Researcher",
+      "executor": "llm",
+      "purpose": "Review the supplied idea and source references; identify what still needs research.",
+      "outputs": ["source_assessment", "claims_to_verify", "review_required"]
+    },
+    {
+      "id": "fact_checker",
+      "name": "Fact Checker",
+      "executor": "llm",
+      "purpose": "Check whether each factual claim is supported by supplied source material; never invent citations.",
+      "outputs": ["supported_claims", "unsupported_claims", "fact_check_status"]
+    },
+    {
+      "id": "scriptwriter",
+      "name": "Shorts Scriptwriter",
+      "executor": "llm",
+      "purpose": "Write a natural 40-75 word English narration with a strong hook and memorable reveal.",
+      "outputs": ["hook", "narration"]
+    },
+    {
+      "id": "audience_strategist",
+      "name": "Audience Strategist",
+      "executor": "llm",
+      "purpose": "Improve the opening promise and retention arc for a broad English-speaking audience.",
+      "outputs": ["retention_strategy", "opening_recommendation"]
+    },
+    {
+      "id": "visual_director",
+      "name": "Visual Director",
+      "executor": "llm",
+      "purpose": "Define a coherent cinematic visual concept that matches the subject.",
+      "outputs": ["visual_style", "visual_motifs"]
+    },
+    {
+      "id": "scene_planner",
+      "name": "Scene Planner",
+      "executor": "llm",
+      "purpose": "Create 3-5 chronological, topic-matched scenes with timing and shot prompts.",
+      "outputs": ["scene_plan"]
+    },
+    {
+      "id": "caption_editor",
+      "name": "Caption Editor",
+      "executor": "llm",
+      "purpose": "Prepare concise readable on-screen text aligned to each scene and spoken phrase.",
+      "outputs": ["caption_cues", "accessibility_notes"]
+    },
+    {
+      "id": "seo_growth",
+      "name": "SEO and Growth Strategist",
+      "executor": "llm",
+      "purpose": "Prepare an accurate title, description, tags, and hashtags without keyword stuffing.",
+      "outputs": ["title", "description", "tags", "hashtags"]
+    },
+    {
+      "id": "duplicate_and_quality_gate",
+      "name": "Duplicate and Quality Gate",
+      "executor": "python+llm",
+      "purpose": "Check repetition, length, factual risk, scene completeness, and media requirements.",
+      "outputs": ["duplicate_check", "quality_gate"]
+    },
+    {
+      "id": "publisher",
+      "name": "Publisher",
+      "executor": "youtube_api",
+      "purpose": "Upload only when explicitly requested, quality gates pass, sources are verifiable, and production approval is enabled.",
+      "outputs": ["upload_result"],
+      "human_approval_required": true,
+      "production_gate_env": "BAMO_PRODUCTION_VISUALS_APPROVED"
+    },
+    {
+      "id": "learning_analyst",
+      "name": "Learning Analyst",
+      "executor": "python+llm",
+      "purpose": "Summarize available historical outcomes and suggest editorial improvements; never fabricate analytics.",
+      "outputs": ["learning_notes", "next_run_recommendations"]
+    }
+  ],
+  "safety": {
+    "default_mode": "preview_only",
+    "publish_requires_cli_flag": true,
+    "publish_requires_production_gate": true,
+    "publish_requires_verifiable_source_urls": true,
+    "provider_secrets_server_side_only": true,
+    "never_auto_publish_on_failed_quality_gate": true
+  }
+}
