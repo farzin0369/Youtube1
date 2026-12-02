@@ -45,6 +45,7 @@ jobs:
       OLLAMA_NUM_PREDICT: "2048"
     steps:
       - uses: actions/checkout@v4
+        with:
           fetch-depth: 0
           persist-credentials: true
       - uses: actions/setup-python@v5
