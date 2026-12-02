@@ -1,0 +1,126 @@
+name: BAMO 11-agent English Shorts factory
+
+on:
+  schedule:
+    # 19:30 Tehran (UTC+3:30)
+    - cron: "0 16 * * *"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Request YouTube upload (also requires BAMO_PRODUCTION_VISUALS_APPROVED=true)"
+        type: boolean
+        default: false
+      privacy:
+        description: "Visibility for a manually requested upload"
+        type: choice
+        options: [private, unlisted, public]
+        default: private
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bamo-11-agent-english-factory
+  cancel-in-progress: false
+
+jobs:
+  produce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      GROQ_MODEL: ${{ vars.GROQ_MODEL || 'openai/gpt-oss-20b' }}
+      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+      YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+      YOUTUBE_DEFAULT_LANGUAGE: en
+      YOUTUBE_CONTAINS_SYNTHETIC_MEDIA: "true"
+      BAMO_PRODUCTION_VISUALS_APPROVED: ${{ vars.BAMO_PRODUCTION_VISUALS_APPROVED }}
+      USE_LOCAL_LLM: "1"
+      LOCAL_LLM_MODEL: "qwen2.5:7b"
+      OLLAMA_TIMEOUT_SECONDS: "600"
+      OLLAMA_KEEP_ALIVE: "-1"
+      OLLAMA_NUM_CTX: "4096"
+      OLLAMA_NUM_PREDICT: "2048"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install project and media dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          python -m playwright install --with-deps chromium
+      - name: Install and start local Qwen 2.5 7B
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          (ollama serve > /tmp/ollama.log 2>&1 &)
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:11434/api/tags >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:11434/api/tags >/dev/null
+          ollama pull qwen2.5:7b
+      - name: Verify YouTube OAuth before requested production upload
+        if: (github.event_name == 'schedule' && vars.BAMO_PRODUCTION_VISUALS_APPROVED == 'true') || (github.event_name == 'workflow_dispatch' && inputs.publish == true && vars.BAMO_PRODUCTION_VISUALS_APPROVED == 'true')
+        run: |
+          python - <<'PY'
+          from app.youtube_client import probe_youtube_auth
+          result = probe_youtube_auth()
+          print({"ok": bool(result.get("ok")), "error": result.get("error")})
+          if not result.get("ok"):
+              raise SystemExit("YouTube OAuth preflight failed; no upload will be attempted.")
+          PY
+      - name: Run 11-agent factory
+        id: factory
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && [ "$BAMO_PRODUCTION_VISUALS_APPROVED" = "true" ]; then
+            echo "Scheduled production upload requested by the existing approval gate."
+            python scripts/bamo_delegation_factory.py --render-preview --publish --privacy public
+          elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "${{ inputs.publish }}" = "true" ] && [ "$BAMO_PRODUCTION_VISUALS_APPROVED" = "true" ]; then
+            echo "Manual upload requested; using selected privacy."
+            python scripts/bamo_delegation_factory.py --render-preview --publish --privacy "${{ inputs.privacy }}"
+          else
+            echo "Preview-only run; no YouTube upload."
+            python scripts/bamo_delegation_factory.py --render-preview
+          fi
+      - name: Upload video, thumbnail, agent report and history
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bamo-11-agent-output-${{ github.run_id }}
+          path: |
+            outputs/daily/BAMO_DELEGATION_*.mp4
+            outputs/daily/BAMO_DELEGATION_*.jpg
+            outputs/daily/BAMO_DELEGATION_*.json
+            data/publish_history.jsonl
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Persist duplicate protection and idea usage
+        if: always()
+        run: |
+          git config user.name "bamo-bot"
+          git config user.email "bot@bamo.local"
+          git add data/ideas/ideas.jsonl data/publish_history.jsonl || true
+          if ! git diff --staged --quiet; then
+            git commit -m "chore(bamo): persist 11-agent production history"
+            git fetch origin "${GITHUB_REF_NAME}"
+            git rebase "origin/${GITHUB_REF_NAME}"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+      - name: Fail if production/render step failed
+        if: steps.factory.outcome == 'failure'
+        run: exit 1
