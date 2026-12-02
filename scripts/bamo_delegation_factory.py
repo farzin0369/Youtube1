@@ -10,6 +10,7 @@ import argparse
 import difflib
 import json
 import os
+import random
 import re
 import subprocess
 from datetime import datetime, timezone
@@ -88,6 +89,41 @@ def _recent_history(limit: int = 60) -> list[dict[str, Any]]:
         except json.JSONDecodeError:
             continue
     return rows[-limit:]
+
+
+def _select_fresh_idea(prefer_category: str | None = None) -> dict[str, Any]:
+    idea_path = ROOT / "data" / "ideas" / "ideas.jsonl"
+    ideas: list[dict[str, Any]] = []
+    if idea_path.exists():
+        for line in idea_path.read_text(encoding="utf-8").splitlines():
+            try:
+                value = json.loads(line)
+                if isinstance(value, dict):
+                    ideas.append(value)
+            except json.JSONDecodeError:
+                continue
+    available = [item for item in ideas if (item.get("status") or "available") == "available"]
+    curated = [item for item in available if item.get("curated") is True]
+    if curated:
+        available = curated
+    if prefer_category:
+        category_matches = [
+            item for item in available
+            if prefer_category.lower() in str(item.get("category") or "").lower()
+        ]
+        if category_matches:
+            available = category_matches
+    recent_ids = {str(item.get("idea_id") or "") for item in _recent_history()}
+    fresh = [item for item in available if str(item.get("id") or "") not in recent_ids]
+    if fresh:
+        available = fresh
+    if not available:
+        return select_idea(prefer_curated=True, prefer_category=prefer_category)
+    available.sort(
+        key=lambda item: float(item.get("virality_score") or 0),
+        reverse=True,
+    )
+    return random.choice(available[: min(25, len(available))])
 
 
 def check_duplicate(idea_id: str, title: str, narration: str) -> dict[str, Any]:
@@ -184,7 +220,7 @@ def validate_agent_package(
 
 
 def run_factory(*, prefer_category: str | None = None, render_preview: bool = False, publish: bool = False, privacy: str = "private") -> dict[str, Any]:
-    idea = select_idea(prefer_curated=True, prefer_category=prefer_category)
+    idea = _select_fresh_idea(prefer_category=prefer_category)
     base_package = build_youtube_package(idea)
     supplied_sources = _valid_http_urls(idea.get("sources"))
 
