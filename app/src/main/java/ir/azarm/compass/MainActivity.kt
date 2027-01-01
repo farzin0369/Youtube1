@@ -6,7 +6,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.*
 import android.hardware.*
-import android.location.GeomagneticField
+import android.hardware.GeomagneticField
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -54,7 +54,7 @@ class MainActivity : Activity(), SensorEventListener {
         }
         fun label(value: String, size: Float, color: Int = Color.WHITE) =
             TextView(this).apply { text = value; textSize = size; setTextColor(color); gravity = Gravity.CENTER }
-        root.addView(label("قبله‌نمای ایران", 27f, Color.rgb(224, 190, 104)))
+        root.addView(label("قبله‌نمای مکه ایران", 27f, Color.rgb(224, 190, 104)))
         root.addView(label("قطب‌نمای مقصد ثابت", 14f, Color.LTGRAY))
         dial = CompassView(this)
         root.addView(dial, LinearLayout.LayoutParams(-1, 0, 1f))
