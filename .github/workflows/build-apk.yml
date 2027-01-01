@@ -3,7 +3,6 @@ on:
   workflow_dispatch:
   push:
     branches: [ "feat/ghebleh-nemaye-iran-android" ]
-    paths: [ 'app/**', '*.gradle.kts', 'gradle.properties' ]
 jobs:
   build:
     runs-on: ubuntu-latest
