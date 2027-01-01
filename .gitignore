@@ -10,3 +10,8 @@ venv/
 logs/*.log
 state/history.json
 state/comment_replies.json
+
+# Android release signing material (never commit)
+*.jks
+*.keystore
+*.base64
