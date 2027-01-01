@@ -14,6 +14,8 @@ import android.os.Bundle
 import android.os.Looper
 import android.view.Surface
 import android.view.View
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.view.Gravity
@@ -29,6 +31,8 @@ class MainActivity : Activity(), SensorEventListener {
     private lateinit var distanceView: TextView
     private lateinit var gpsView: TextView
     private lateinit var sensorView: TextView
+    private lateinit var mapView: WebView
+    private var mapReady = false
     private var magneticAzimuth = 0f
     private var trueAzimuth = 0f
     private var bearing = 0f
@@ -54,6 +58,19 @@ class MainActivity : Activity(), SensorEventListener {
         root.addView(label("قطب‌نمای مقصد ثابت", 14f, Color.LTGRAY))
         dial = CompassView(this)
         root.addView(dial, LinearLayout.LayoutParams(-1, 0, 1f))
+        mapView = WebView(this).apply {
+            setBackgroundColor(Color.rgb(8, 13, 18))
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    mapReady = true
+                    currentLocation?.let { updateMap(it) }
+                }
+            }
+            loadDataWithBaseURL("https://openstreetmap.org", mapHtml(), "text/html", "UTF-8", null)
+        }
+        root.addView(mapView, LinearLayout.LayoutParams(-1, dp(245)))
         bearingView = label("جهت مقصد: در انتظار GPS", 18f)
         distanceView = label("فاصله تا مقصد: —", 17f, Color.rgb(224, 190, 104))
         gpsView = label("موقعیت فعلی: در حال دریافت…", 13f, Color.LTGRAY)
@@ -175,6 +192,7 @@ class MainActivity : Activity(), SensorEventListener {
                     val providerName = if (location.provider == LocationManager.GPS_PROVIDER) "GPS" else "شبکه"
                     gpsView.text = "موقعیت: ${"%.5f".format(location.latitude)}, ${"%.5f".format(location.longitude)} | دقت ${location.accuracy.roundToInt()}متر | ${providerName} | ${ageSeconds}ثانیه"
                     dial.invalidate()
+                    updateMap(location)
                 }
                 override fun onProviderEnabled(provider: String) {}
                 override fun onProviderDisabled(provider: String) {
@@ -193,6 +211,50 @@ class MainActivity : Activity(), SensorEventListener {
             gpsView.text = "GPS در دسترس نیست؛ مکان دقیق را روشن کنید."
         }
     }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
+
+    private fun updateMap(location: Location) {
+        if (!mapReady) return
+        val lat = location.latitude
+        val lon = location.longitude
+        mapView.evaluateJavascript("updateMap(" + lat + "," + lon + "," + location.accuracy + ");", null)
+    }
+
+    private fun mapHtml(): String = """
+        <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+        <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+        <style>
+          html,body,#map{height:100%;width:100%;margin:0;background:#101b23}
+          .target-icon{font-size:28px;text-align:center;line-height:36px;text-shadow:0 1px 4px #000}
+          .current-icon{width:16px;height:16px;border-radius:50%;background:#2589ff;border:3px solid white;box-shadow:0 0 8px #000}
+          .leaflet-popup-content-wrapper{background:#111d25;color:#fff;border:1px solid #c6a45e}
+          .leaflet-popup-tip{background:#111d25}
+          .leaflet-control-attribution{font-size:8px}
+        </style></head><body><div id="map"></div>
+        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+        <script>
+          const target=[28.018381,56.221052];
+          const map=L.map('map',{zoomControl:true}).setView(target,5);
+          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+            maxZoom:19,attribution:'© OpenStreetMap contributors'
+          }).addTo(map);
+          const targetIcon=L.divIcon({className:'',html:'<div class="target-icon">🕋</div>',iconSize:[36,40],iconAnchor:[18,35]});
+          const currentIcon=L.divIcon({className:'',html:'<div class="current-icon"></div>',iconSize:[22,22],iconAnchor:[11,11]});
+          const targetMarker=L.marker(target,{icon:targetIcon}).addTo(map).bindPopup('نقطه مقصد ثابت<br>28.018381, 56.221052');
+          let currentMarker=null, route=null, accuracyCircle=null;
+          function updateMap(lat,lon,accuracy){
+            const here=[lat,lon];
+            if(currentMarker) map.removeLayer(currentMarker);
+            if(route) map.removeLayer(route);
+            if(accuracyCircle) map.removeLayer(accuracyCircle);
+            currentMarker=L.marker(here,{icon:currentIcon}).addTo(map).bindPopup('موقعیت فعلی گوشی<br>دقت GPS: '+Math.round(accuracy)+' متر');
+            route=L.polyline([here,target],{color:'#e33b36',weight:4,opacity:.95,dashArray:'8 6'}).addTo(map);
+            accuracyCircle=L.circle(here,{radius:Math.max(accuracy,1),color:'#2589ff',weight:1,fillOpacity:.08}).addTo(map);
+            map.fitBounds(L.latLngBounds([here,target]),{padding:[24,24],maxZoom:13});
+          }
+        </script></body></html>
+    """.trimIndent()
 
     private fun bearingTo(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Float {
         val p1 = Math.toRadians(lat1)
