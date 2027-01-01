@@ -13,3 +13,4 @@ android {
         versionName = "1.0"
     }
 }
+// CI build trigger: verify APK packaging on the feature branch.
