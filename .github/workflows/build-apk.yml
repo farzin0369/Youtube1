@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - fix/android-release-signing-play-protect
+      - feat/qibla-osm-gps-map
 
 permissions:
   contents: read
