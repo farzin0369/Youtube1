@@ -23,6 +23,7 @@ import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.CopyrightOverlay
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
 import kotlin.math.*
@@ -124,6 +125,7 @@ class MainActivity : Activity(), SensorEventListener {
             icon = BitmapDrawable(resources, makeKaabaIcon())
             setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
         }
+        mapView.overlays.add(CopyrightOverlay(this))
         mapView.overlays.add(qiblaLine)
         mapView.overlays.add(locationMarker)
         mapView.overlays.add(targetMarker)
