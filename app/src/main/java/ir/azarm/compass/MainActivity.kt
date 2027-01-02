@@ -157,6 +157,7 @@ class MainActivity : Activity(), SensorEventListener {
         currentMode = mode
         compassPanel.visibility = if (mode == "compass") View.VISIBLE else View.GONE
         mapView.visibility = if (mode == "map") View.VISIBLE else View.GONE
+        if (::mapInfoView.isInitialized) mapInfoView.visibility = if (mode == "map") View.VISIBLE else View.GONE
         if (mode == "map") {
             if (mapView.parent == null) {
                 contentFrame.addView(mapView, FrameLayout.LayoutParams(-1, -1))
