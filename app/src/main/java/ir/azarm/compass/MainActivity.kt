@@ -107,6 +107,7 @@ class MainActivity : Activity(), SensorEventListener {
             controller.setCenter(GeoPoint(targetLat, targetLon))
         }
         qiblaLine = Polyline(mapView).apply {
+            setGeodesic(true)
             outlinePaint.color = Color.rgb(225, 55, 48)
             outlinePaint.strokeWidth = 7f
             title = "خط مستقیم موقعیت شما تا کعبه"
