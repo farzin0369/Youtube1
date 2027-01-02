@@ -209,7 +209,6 @@ class MainActivity : Activity(), SensorEventListener {
             val provider = when {
                 hasFine && locations.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
                 locations.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
-                hasFine && locations.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
                 else -> {
                     gpsView.text = "مکان‌یابی گوشی خاموش است؛ GPS را روشن کنید."
                     return
