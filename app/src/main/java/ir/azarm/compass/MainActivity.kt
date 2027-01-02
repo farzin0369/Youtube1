@@ -205,9 +205,11 @@ class MainActivity : Activity(), SensorEventListener {
     @Suppress("MissingPermission")
     private fun startGps() {
         try {
+            val hasFine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
             val provider = when {
-                locations.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+                hasFine && locations.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
                 locations.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+                hasFine && locations.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
                 else -> {
                     gpsView.text = "مکان‌یابی گوشی خاموش است؛ GPS را روشن کنید."
                     return
