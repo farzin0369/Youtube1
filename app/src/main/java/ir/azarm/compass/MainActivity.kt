@@ -28,8 +28,8 @@ import org.osmdroid.views.overlay.Polyline
 import kotlin.math.*
 
 class MainActivity : Activity(), SensorEventListener {
-    private val targetLat = 28.018381
-    private val targetLon = 56.221052
+    private val targetLat = 21.422487
+    private val targetLon = 39.826206
     private lateinit var sensors: SensorManager
     private lateinit var locations: LocationManager
     private lateinit var dial: CompassView
@@ -42,6 +42,7 @@ class MainActivity : Activity(), SensorEventListener {
     private lateinit var locationMarker: Marker
     private lateinit var targetMarker: Marker
     private lateinit var qiblaLine: Polyline
+    private lateinit var mapInfoView: TextView
     private var azimuth = 0f
     private var bearing = 0f
     private var currentLat = 0.0
@@ -96,7 +97,7 @@ class MainActivity : Activity(), SensorEventListener {
         compassPanel.addView(bearingView)
         compassPanel.addView(distanceView)
         compassPanel.addView(gpsView)
-        compassPanel.addView(label("مقصد ثابت: 28.018381° N, 56.221052° E", 11f, Color.LTGRAY))
+        compassPanel.addView(label("مقصد ثابت: کعبه مکرمه", 11f, Color.LTGRAY))
         contentFrame.addView(compassPanel)
 
         mapView = MapView(this).apply {
@@ -108,7 +109,7 @@ class MainActivity : Activity(), SensorEventListener {
         qiblaLine = Polyline(mapView).apply {
             outlinePaint.color = Color.rgb(225, 55, 48)
             outlinePaint.strokeWidth = 7f
-            title = "خط مستقیم از موقعیت شما تا مقصد"
+            title = "خط مستقیم موقعیت شما تا کعبه"
         }
         locationMarker = Marker(mapView).apply {
             title = "موقعیت فعلی شما"
@@ -117,14 +118,18 @@ class MainActivity : Activity(), SensorEventListener {
         }
         targetMarker = Marker(mapView).apply {
             position = GeoPoint(targetLat, targetLon)
-            title = "مقصد ثابت قبله‌نما"
-            snippet = "28.018381, 56.221052"
+            title = "کعبه مکرمه"
+            snippet = "21.422487, 39.826206"
             icon = BitmapDrawable(resources, makeKaabaIcon())
             setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
         }
         mapView.overlays.add(qiblaLine)
         mapView.overlays.add(locationMarker)
         mapView.overlays.add(targetMarker)
+        mapInfoView = label("در انتظار دریافت موقعیت GPS…", 12f, Color.WHITE).apply {
+            setPadding(14, 10, 14, 10)
+            setBackgroundColor(Color.argb(220, 12, 20, 27))
+        }
 
         compassButton.setOnClickListener { showMode("compass") }
         mapButton.setOnClickListener { showMode("map") }
@@ -152,7 +157,10 @@ class MainActivity : Activity(), SensorEventListener {
         compassPanel.visibility = if (mode == "compass") View.VISIBLE else View.GONE
         mapView.visibility = if (mode == "map") View.VISIBLE else View.GONE
         if (mode == "map") {
-            if (mapView.parent == null) contentFrame.addView(mapView, FrameLayout.LayoutParams(-1, -1))
+            if (mapView.parent == null) {
+                contentFrame.addView(mapView, FrameLayout.LayoutParams(-1, -1))
+                contentFrame.addView(mapInfoView, FrameLayout.LayoutParams(-1, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP))
+            }
             mapView.onResume()
             if (located && !mapInitialized) fitMapToBothPoints()
             mapView.invalidate()
@@ -222,7 +230,8 @@ class MainActivity : Activity(), SensorEventListener {
                     bearing = bearingTo(currentLat, currentLon, targetLat, targetLon)
                     val out = FloatArray(1)
                     Location.distanceBetween(currentLat, currentLon, targetLat, targetLon, out)
-                    bearingView.text = "جهت مقصد نسبت به شمال: ${bearing.roundToInt()}°"
+                    bearingView.text = "جهت قبله نسبت به شمال: ${bearing.roundToInt()}°"
+                    mapInfoView.text = "جهت قبله: ${bearing.roundToInt()}°   |   فاصله: ${"%.1f".format(out[0] / 1000)} کیلومتر\nموقعیت شما: ${"%.5f".format(currentLat)}, ${"%.5f".format(currentLon)}   |   دقت GPS: ${l.accuracy.roundToInt()} متر"
                     distanceView.text = "فاصله تا مقصد: ${"%.2f".format(out[0] / 1000)} کیلومتر"
                     gpsView.text = "GPS: ${"%.5f".format(currentLat)}, ${"%.5f".format(currentLon)} | دقت ${l.accuracy.roundToInt()} متر"
                     updateMapLocation()
@@ -326,7 +335,7 @@ class MainActivity : Activity(), SensorEventListener {
             c.restore()
             p.color = Color.rgb(240,190,70); c.drawCircle(x,y,9f,p)
             p.color = Color.WHITE; p.textSize = 14f; p.textAlign = Paint.Align.CENTER
-            c.drawText("عقربه قرمز = مقصد",x,y+r+34,p)
+            c.drawText("عقربه قرمز = جهت قبله",x,y+r+34,p)
         }
     }
 }
